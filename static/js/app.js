@@ -166,11 +166,15 @@ function handleInsertMode(e) {
 
 function handleGlobalKeys(e) {
     if (!pageViewer.classList.contains('hidden')) {
+        // When page viewer is open, we handle the 'e' key to enter edit mode
         if (e.key === 'e' && pageEditor.style.display === 'none') {
             pageEditor.style.display = 'block';
             pageContent.style.display = 'none';
             pageEditor.focus();
+            e.preventDefault(); // prevent 'e' from being typed
         }
+        // For any other key, we stop processing here to prevent grid controls
+        // from firing, allowing default browser behavior (like typing in the textarea).
         return;
     }
 
@@ -179,10 +183,6 @@ function handleGlobalKeys(e) {
     } else if (state.mode === 'insert') {
         handleInsertMode(e);
     }
-
-    recenterCamera();
-    render();
-}
 
 function render() {
     renderGrid();

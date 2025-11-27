@@ -1,4 +1,5 @@
 import os
+import json
 from flask import Flask, request, jsonify, send_from_directory
 
 app = Flask(__name__, static_folder='static')
@@ -17,16 +18,20 @@ def static_proxy(path):
 
 @app.route('/api/grid', methods=['GET'])
 def get_grid():
-    if not os.path.exists(GRID_FILE):
+    if not os.path.exists(GRID_FILE) or os.path.getsize(GRID_FILE) == 0:
         return jsonify({})
     with open(GRID_FILE, 'r') as f:
-        return f.read()
+        content = f.read()
+        # In case the file is just whitespace
+        if not content.strip():
+            return jsonify({})
+        return app.response_class(content, mimetype='application/json')
 
 @app.route('/api/grid', methods=['POST'])
 def save_grid():
     data = request.get_json()
     with open(GRID_FILE, 'w') as f:
-        f.write(request.data.decode('utf-8'))
+        json.dump(data, f)
     return jsonify({"status": "success"})
 
 @app.route('/api/page/<page_name>', methods=['GET'])
