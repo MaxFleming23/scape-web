@@ -81,10 +81,6 @@ body {
     outline: none;
 }
 
-#page-editor:read-only {
-    background-color: #2a2a2a;
-    caret-color: transparent; /* Hide the caret when not in insert mode */
-}
 .hidden {
     display: none !important;
 }

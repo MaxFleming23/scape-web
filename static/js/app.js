@@ -15,7 +15,6 @@ const state = {
     cursor: { x: 0, y: 0 },
     camera: { x: 0, y: 0 },
     mode: 'normal', // normal, insert
-    pageMode: null, // normal, insert for page viewer
     charSize: { width: 0, height: 0 },
     currentPage: null,
     existingPages: new Set(),
@@ -81,7 +80,7 @@ function renderGrid() {
 
 function updateCursor() {
     cursorEl.style.display = 'block';
-    if (state.pageMode) {
+    if (state.currentPage) {
       cursorEl.style.display = 'none';
     }
     const { width: charWidth, height: charHeight } = state.charSize;
@@ -126,20 +125,18 @@ function getWordAtCursor() {
 
 async function openPage(pageName) {
     state.currentPage = pageName;
-    state.pageMode = 'normal';
     const { content } = await api.getPage(pageName);
     pageEditor.value = content;
     pageViewer.classList.remove('hidden');
     pageContent.style.display = 'none';
     pageEditor.style.display = 'block';
-    pageEditor.readOnly = true;
+    pageEditor.readOnly = false;
     pageEditor.focus();
 }
 
 function closePage() {
     pageViewer.classList.add('hidden');
     state.currentPage = null;
-    state.pageMode = null;
     gridContainer.focus();
 }
 
@@ -152,6 +149,7 @@ async function saveCurrentPage() {
         }
     }
 }
+
 function handleGridNormalMode(e) {
     switch (e.key) {
         case 'h':
@@ -206,90 +204,17 @@ function handleGridInsertMode(e) {
     }
 }
 
-function moveCursorInTextArea(direction) {
-    const pos = pageEditor.selectionStart;
-    const text = pageEditor.value;
-
-    switch (direction) {
-        case 'h':
-            pageEditor.selectionStart = pos - 1;
-            pageEditor.selectionEnd = pos - 1;
-            break;
-        case 'l':
-            pageEditor.selectionStart = pos + 1;
-            pageEditor.selectionEnd = pos + 1;
-            break;
-        case 'k': {
-            const prevLine = text.lastIndexOf('\n', pos - 1);
-            if (prevLine === -1) break;
-            const currentLine = text.lastIndexOf('\n', pos);
-            const col = pos - currentLine -1;
-            const prevLineEnd = text.lastIndexOf('\n', prevLine - 1);
-            const newPos = Math.min(prevLineEnd + 1 + col, prevLine);
-            pageEditor.selectionStart = newPos;
-            pageEditor.selectionEnd = newPos;
-            break;
-        }
-        case 'j': {
-            const currentLineStart = text.lastIndexOf('\n', pos - 1) + 1;
-            const col = pos - currentLineStart;
-            const nextLineStart = text.indexOf('\n', currentLineStart);
-            if (nextLineStart === -1) break;
-            const nextLineEnd = text.indexOf('\n', nextLineStart + 1);
-            const endOfNextLine = nextLineEnd === -1 ? text.length : nextLineEnd;
-            const newPos = Math.min(nextLineStart + 1 + col, endOfNextLine);
-            pageEditor.selectionStart = newPos;
-            pageEditor.selectionEnd = newPos;
-            break;
-        }
-    }
+function openCommandPallet() {
+    commandPalletEl.classList.remove('hidden');
+    commandInputEl.focus();
 }
 
-function handlePageNormalMode(e) {
-    e.preventDefault();
-    switch (e.key) {
-        case 'k':
-            moveCursorInTextArea('k');
-            break;
-        case 'j':
-            moveCursorInTextArea('j');
-            break;
-        case 'h':
-            moveCursorInTextArea('h');
-            break;
-        case 'l':
-            moveCursorInTextArea('l');
-            break;
-        case 'i':
-            state.pageMode = 'insert';
-            pageEditor.readOnly = false;
-            break;
-        case ':':
-            openCommandPallet();
-            break;
-    }
+function closeCommandPallet() {
+    commandInputEl.value = '';
+    commandPalletEl.classList.add('hidden');
+    gridContainer.focus();
 }
 
-function handlePageInsertMode(e) {
-    if (e.key === 'Escape') {
-        e.preventDefault();
-        state.pageMode = 'normal';
-        pageEditor.readOnly = true;
-        pageEditor.focus();
-    }
-}
-function handleGlobalKeys(e) {
-    if (document.activeElement === commandInputEl) {
-        return; // Let command pallet handle its own keys
-    }
-
-    if (!pageViewer.classList.contains('hidden')) {
-        handlePageKeys(e);
-        return; // Stop further processing
-    }
-
-    handleGridKeys(e);
-}
 async function handleCommandInput(e) {
     if (e.key === 'Escape') {
         e.preventDefault();
@@ -297,33 +222,24 @@ async function handleCommandInput(e) {
     }
     if (e.key === 'Enter') {
         const command = commandInputEl.value.trim();
-        closeCommandPallet(); // Close pallet first
+        closeCommandPallet();
 
         switch (command) {
             case 'w':
-                if (state.currentPage) {
-                    await saveCurrentPage();
-                } else {
-                    await api.saveGrid(state.grid);
-                }
+                await api.saveGrid(state.grid);
                 break;
             case 'q':
-                if (state.currentPage) {
-                    closePage();
-                }
+                 window.close();
                 break;
             case 'wq':
             case 'x':
-                if (state.currentPage) {
-                    await saveCurrentPage();
-                    closePage();
-                } else {
-                    await api.saveGrid(state.grid);
-                }
+                await api.saveGrid(state.grid);
+                window.close();
                 break;
         }
     }
 }
+
 function handleGridKeys(e) {
     if (state.mode === 'normal') {
         handleGridNormalMode(e);
@@ -335,12 +251,66 @@ function handleGridKeys(e) {
 }
 
 function handlePageKeys(e) {
-    if (state.pageMode === 'normal') {
-        handlePageNormalMode(e);
-    } else if (state.pageMode === 'insert') {
-        handlePageInsertMode(e);
+    if (e.key === 'Escape') {
+        e.preventDefault();
+        saveCurrentPage().then(() => {
+            closePage();
+        });
     }
 }
+
+function handleGlobalKeys(e) {
+    if (document.activeElement === commandInputEl) {
+        return;
+    }
+
+    if (!pageViewer.classList.contains('hidden')) {
+        handlePageKeys(e);
+        return;
+    }
+
+    handleGridKeys(e);
+}
+
+let mouseMoveTimeout;
+function handleMouseMove(e) {
+    clearTimeout(mouseMoveTimeout);
+    mouseMoveTimeout = setTimeout(async () => {
+        const { width: charWidth, height: charHeight } = state.charSize;
+        const gridX = Math.round(e.offsetX / charWidth) + state.camera.x;
+        const gridY = Math.round(e.offsetY / charHeight) + state.camera.y;
+
+        const wordData = getWordAtCoords(gridX, gridY);
+
+        if (wordData && state.existingPages.has(wordData.word)) {
+            if (state.hoveredWord === wordData.word) return;
+            state.hoveredWord = wordData.word;
+
+            const { content } = await api.getPage(wordData.word);
+            wordPreviewEl.innerHTML = marked.parse(content);
+            wordPreviewEl.classList.remove('hidden');
+
+            const x = e.clientX + 15;
+            const y = e.clientY + 15;
+            wordPreviewEl.style.left = `${x}px`;
+            wordPreviewEl.style.top = `${y}px`;
+        } else {
+            state.hoveredWord = null;
+            wordPreviewEl.classList.add('hidden');
+        }
+    }, 50);
+}
+
+function handleMouseLeave() {
+    state.hoveredWord = null;
+    wordPreviewEl.classList.add('hidden');
+}
+
+function render() {
+    renderGrid();
+    updateCursor();
+}
+
 async function init() {
     state.charSize = getCharSize();
     state.grid = await api.getGrid();
