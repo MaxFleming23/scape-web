@@ -126,34 +126,32 @@ function getWordAtCursor() {
 
 async function openPage(pageName) {
     state.currentPage = pageName;
-    state.pageMode = 'normal'; // Start in normal mode for page
+    state.pageMode = 'normal';
     const { content } = await api.getPage(pageName);
-    pageContent.innerHTML = marked.parse(content);
     pageEditor.value = content;
     pageViewer.classList.remove('hidden');
-    pageContent.style.display = 'block';
-    pageEditor.style.display = 'none';
-    pageViewer.focus();
+    pageContent.style.display = 'none';
+    pageEditor.style.display = 'block';
+    pageEditor.readOnly = true;
+    pageEditor.focus();
 }
 
 function closePage() {
     pageViewer.classList.add('hidden');
     state.currentPage = null;
     state.pageMode = null;
-    gridContainer.focus(); // Return focus to the grid
+    gridContainer.focus();
 }
 
 async function saveCurrentPage() {
     if (state.currentPage) {
         await api.savePage(state.currentPage, pageEditor.value);
-        pageContent.innerHTML = marked.parse(pageEditor.value);
         if (!state.existingPages.has(state.currentPage)) {
             state.existingPages.add(state.currentPage);
-            renderGrid(); // Re-render grid to highlight new link
+            renderGrid();
         }
     }
 }
-
 function handleGridNormalMode(e) {
     switch (e.key) {
         case 'h':
@@ -208,20 +206,63 @@ function handleGridInsertMode(e) {
     }
 }
 
+function moveCursorInTextArea(direction) {
+    const pos = pageEditor.selectionStart;
+    const text = pageEditor.value;
+
+    switch (direction) {
+        case 'h':
+            pageEditor.selectionStart = pos - 1;
+            pageEditor.selectionEnd = pos - 1;
+            break;
+        case 'l':
+            pageEditor.selectionStart = pos + 1;
+            pageEditor.selectionEnd = pos + 1;
+            break;
+        case 'k': {
+            const prevLine = text.lastIndexOf('\n', pos - 1);
+            if (prevLine === -1) break;
+            const currentLine = text.lastIndexOf('\n', pos);
+            const col = pos - currentLine -1;
+            const prevLineEnd = text.lastIndexOf('\n', prevLine - 1);
+            const newPos = Math.min(prevLineEnd + 1 + col, prevLine);
+            pageEditor.selectionStart = newPos;
+            pageEditor.selectionEnd = newPos;
+            break;
+        }
+        case 'j': {
+            const currentLineStart = text.lastIndexOf('\n', pos - 1) + 1;
+            const col = pos - currentLineStart;
+            const nextLineStart = text.indexOf('\n', currentLineStart);
+            if (nextLineStart === -1) break;
+            const nextLineEnd = text.indexOf('\n', nextLineStart + 1);
+            const endOfNextLine = nextLineEnd === -1 ? text.length : nextLineEnd;
+            const newPos = Math.min(nextLineStart + 1 + col, endOfNextLine);
+            pageEditor.selectionStart = newPos;
+            pageEditor.selectionEnd = newPos;
+            break;
+        }
+    }
+}
+
 function handlePageNormalMode(e) {
     e.preventDefault();
     switch (e.key) {
         case 'k':
-            pageContent.scrollTop -= 30;
+            moveCursorInTextArea('k');
             break;
         case 'j':
-            pageContent.scrollTop += 30;
+            moveCursorInTextArea('j');
+            break;
+        case 'h':
+            moveCursorInTextArea('h');
+            break;
+        case 'l':
+            moveCursorInTextArea('l');
             break;
         case 'i':
             state.pageMode = 'insert';
-            pageContent.style.display = 'none';
-            pageEditor.style.display = 'block';
-            pageEditor.focus();
+            pageEditor.readOnly = false;
             break;
         case ':':
             openCommandPallet();
@@ -233,28 +274,22 @@ function handlePageInsertMode(e) {
     if (e.key === 'Escape') {
         e.preventDefault();
         state.pageMode = 'normal';
-        pageContent.innerHTML = marked.parse(pageEditor.value);
-        pageEditor.style.display = 'none';
-        pageContent.style.display = 'block';
-        pageViewer.focus();
+        pageEditor.readOnly = true;
+        pageEditor.focus();
     }
 }
-
-function openCommandPallet() {
-    commandPalletEl.classList.remove('hidden');
-    commandInputEl.focus();
-}
-
-function closeCommandPallet() {
-    commandInputEl.value = '';
-    commandPalletEl.classList.add('hidden');
-    if (state.pageMode) {
-        pageViewer.focus();
-    } else {
-        gridContainer.focus();
+function handleGlobalKeys(e) {
+    if (document.activeElement === commandInputEl) {
+        return; // Let command pallet handle its own keys
     }
-}
 
+    if (!pageViewer.classList.contains('hidden')) {
+        handlePageKeys(e);
+        return; // Stop further processing
+    }
+
+    handleGridKeys(e);
+}
 async function handleCommandInput(e) {
     if (e.key === 'Escape') {
         e.preventDefault();
@@ -289,7 +324,6 @@ async function handleCommandInput(e) {
         }
     }
 }
-
 function handleGridKeys(e) {
     if (state.mode === 'normal') {
         handleGridNormalMode(e);
@@ -307,59 +341,6 @@ function handlePageKeys(e) {
         handlePageInsertMode(e);
     }
 }
-
-function handleGlobalKeys(e) {
-    if (document.activeElement === commandInputEl) {
-        return; // Let command pallet handle its own keys
-    }
-
-    if (!pageViewer.classList.contains('hidden')) {
-        handlePageKeys(e);
-        return; // Stop further processing
-    }
-
-    handleGridKeys(e);
-}
-
-let mouseMoveTimeout;
-function handleMouseMove(e) {
-    clearTimeout(mouseMoveTimeout);
-    mouseMoveTimeout = setTimeout(async () => {
-        const { width: charWidth, height: charHeight } = state.charSize;
-        const gridX = Math.round(e.offsetX / charWidth) + state.camera.x;
-        const gridY = Math.round(e.offsetY / charHeight) + state.camera.y;
-
-        const wordData = getWordAtCoords(gridX, gridY);
-
-        if (wordData && state.existingPages.has(wordData.word)) {
-            if (state.hoveredWord === wordData.word) return; // Still on the same word
-            state.hoveredWord = wordData.word;
-
-            const { content } = await api.getPage(wordData.word);
-            wordPreviewEl.innerHTML = marked.parse(content);
-            wordPreviewEl.classList.remove('hidden');
-
-            const x = e.clientX + 15;
-            const y = e.clientY + 15;
-            wordPreviewEl.style.left = `${x}px`;
-            wordPreviewEl.style.top = `${y}px`;
-        } else {
-            state.hoveredWord = null;
-            wordPreviewEl.classList.add('hidden');
-        }
-    }, 50);
-}
-
-function handleMouseLeave() {
-    state.hoveredWord = null;
-    wordPreviewEl.classList.add('hidden');
-}
-
-function render() {
-    renderGrid();
-    updateCursor();
-}
-
 async function init() {
     state.charSize = getCharSize();
     state.grid = await api.getGrid();
