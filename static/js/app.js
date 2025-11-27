@@ -17,6 +17,7 @@ const state = {
     cursor: { x: 0, y: 0 },
     camera: { x: 0, y: 0 },
     mode: 'normal', // normal, insert
+    pageMode: null, // normal, insert for page viewer
     charSize: { width: 0, height: 0 },
     currentPage: null,
     existingPages: new Set(),
@@ -123,17 +124,21 @@ function getWordAtCursor() {
 
 async function openPage(pageName) {
     state.currentPage = pageName;
+    state.pageMode = 'normal'; // Start in normal mode for page
     const { content } = await api.getPage(pageName);
     pageContent.innerHTML = marked.parse(content);
     pageEditor.value = content;
     pageViewer.classList.remove('hidden');
     pageContent.style.display = 'block';
     pageEditor.style.display = 'none';
+    closePageBtn.focus(); // Focus on a button to avoid grid keybindings immediately
 }
 
 function closePage() {
     pageViewer.classList.add('hidden');
     state.currentPage = null;
+    state.pageMode = null;
+    gridContainer.focus(); // Return focus to the grid
 }
 
 async function saveCurrentPage() {
@@ -144,8 +149,9 @@ async function saveCurrentPage() {
         pageEditor.style.display = 'none';
         if (!state.existingPages.has(state.currentPage)) {
             state.existingPages.add(state.currentPage);
-            renderGrid();
+            renderGrid(); // Re-render grid to highlight new link
         }
+        state.pageMode = 'normal'; // After saving, return to page normal mode
     }
 }
 
@@ -172,13 +178,13 @@ function handleNormalMode(e) {
             cursorEl.style.opacity = '0.8';
             break;
         case 'Enter':
-            const word = getWordAtCursor();
-            if (word) {
-                openPage(word);
+            const wordData = getWordAtCursor();
+            if (wordData) {
+                openPage(wordData.word);
             }
             break;
         case ':':
-            openCommandPallet();
+            openCommandPallet(); // Use the existing command pallet
             break;
     }
 }
@@ -194,20 +200,38 @@ function closeCommandPallet() {
     gridContainer.focus();
 }
 
-function handleCommandInput(e) {
+async function handleCommandInput(e) {
     if (e.key === 'Enter') {
         const command = commandInputEl.value.trim();
         switch (command) {
             case 'w':
-                api.saveGrid(state.grid);
+                if (state.pageMode !== null) { // If page viewer is open
+                    await saveCurrentPage();
+                } else {
+                    await api.saveGrid(state.grid);
+                }
                 break;
             case 'q':
-                // For a web version, "quit" is ambiguous. We'll just close any open modals.
-                closePage();
+                if (state.pageMode !== null) { // If page viewer is open
+                    closePage();
+                } else { // Grid is active
+                    // In a browser context, "quit" means closing the tab.
+                    // alert("Quitting is not fully implemented for the main grid in browser context. Closing tab.");
+                    window.close(); // Attempt to close the window
+                }
                 break;
             case 'wq':
-                api.saveGrid(state.grid);
-                closePage();
+            case 'x':
+                if (state.pageMode !== null) { // If page viewer is open
+                    await saveCurrentPage();
+                    closePage();
+                } else { // Grid is active
+                    await api.saveGrid(state.grid);
+                    window.close();
+                }
+                break;
+            default:
+                // Potentially display an error message
                 break;
         }
         closeCommandPallet();
@@ -236,24 +260,73 @@ function handleInsertMode(e) {
     }
 }
 
+function handlePageNormalMode(e) {
+    switch (e.key) {
+        case 'h':
+        case 'ArrowLeft':
+            pageContent.scrollLeft -= 20;
+            break;
+        case 'l':
+        case 'ArrowRight':
+            pageContent.scrollLeft += 20;
+            break;
+        case 'k':
+        case 'ArrowUp':
+            pageContent.scrollTop -= 20;
+            break;
+        case 'j':
+        case 'ArrowDown':
+            pageContent.scrollTop += 20;
+            break;
+        case 'i':
+            state.pageMode = 'insert';
+            pageContent.style.display = 'none';
+            pageEditor.style.display = 'block';
+            pageEditor.focus();
+            break;
+        case ':':
+            openCommandPallet(); // Use the existing command pallet
+            break;
+    }
+}
+
+function handlePageInsertMode(e) {
+    // If the active element is the pageEditor, let the browser handle the typing
+    if (document.activeElement === pageEditor) {
+        if (e.key === 'Escape') {
+            state.pageMode = 'normal';
+            pageEditor.style.display = 'none';
+            pageContent.style.display = 'block';
+            closePageBtn.focus(); // Move focus away from editor
+            e.preventDefault(); // Prevent Escape from doing other things
+        }
+    }
+}
+
 function handleGlobalKeys(e) {
     if (document.activeElement === commandInputEl) {
         return;
     }
 
     if (!pageViewer.classList.contains('hidden')) {
-        // When page viewer is open, we handle the 'e' key to enter edit mode
-        if (e.key === 'e' && pageEditor.style.display === 'none') {
-            pageEditor.style.display = 'block';
-            pageContent.style.display = 'none';
-            pageEditor.focus();
-            e.preventDefault(); // prevent 'e' from being typed
+        // If page viewer is open, handle page-specific keys
+        if (state.pageMode === 'normal') {
+            handlePageNormalMode(e);
+        } else if (state.pageMode === 'insert') {
+            handlePageInsertMode(e);
         }
-        // For any other key, we stop processing here to prevent grid controls
-        // from firing, allowing default browser behavior (like typing in the textarea).
+        // If 'e' is pressed in page normal mode, we explicitly handle it to enter insert mode
+        if (state.pageMode === 'normal' && e.key === 'e') {
+            state.pageMode = 'insert';
+            pageContent.style.display = 'none';
+            pageEditor.style.display = 'block';
+            pageEditor.focus();
+            e.preventDefault();
+        }
         return;
     }
 
+    // If page viewer is not open, handle grid controls
     if (state.mode === 'normal') {
         handleNormalMode(e);
     } else if (state.mode === 'insert') {
@@ -313,6 +386,9 @@ async function init() {
     closePageBtn.addEventListener('click', closePage);
     savePageBtn.addEventListener('click', saveCurrentPage);
     commandInputEl.addEventListener('keydown', handleCommandInput);
+
+    // Make grid container focusable to receive keyboard events
+    gridContainer.tabIndex = 0;
 
     window.addEventListener('keydown', handleGlobalKeys);
     gridContainer.addEventListener('mousemove', handleMouseMove);
