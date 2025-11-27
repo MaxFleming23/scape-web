@@ -8,6 +8,9 @@ const pageContent = document.getElementById('page-content');
 const pageEditor = document.getElementById('page-editor');
 const closePageBtn = document.getElementById('close-page');
 const savePageBtn = document.getElementById('save-page');
+const wordPreviewEl = document.getElementById('word-preview');
+const commandPalletEl = document.getElementById('command-pallet');
+const commandInputEl = document.getElementById('command-input');
 
 const state = {
     grid: {},
@@ -175,12 +178,41 @@ function handleNormalMode(e) {
             }
             break;
         case ':':
-            // Command mode not implemented yet
-            const cmd = prompt('Enter command (w: save, q: quit)');
-            if (cmd === 'w') {
-                api.saveGrid(state.grid);
-            }
+            openCommandPallet();
             break;
+    }
+}
+
+function openCommandPallet() {
+    commandPalletEl.classList.remove('hidden');
+    commandInputEl.focus();
+}
+
+function closeCommandPallet() {
+    commandInputEl.value = '';
+    commandPalletEl.classList.add('hidden');
+    gridContainer.focus();
+}
+
+function handleCommandInput(e) {
+    if (e.key === 'Enter') {
+        const command = commandInputEl.value.trim();
+        switch (command) {
+            case 'w':
+                api.saveGrid(state.grid);
+                break;
+            case 'q':
+                // For a web version, "quit" is ambiguous. We'll just close any open modals.
+                closePage();
+                break;
+            case 'wq':
+                api.saveGrid(state.grid);
+                closePage();
+                break;
+        }
+        closeCommandPallet();
+    } else if (e.key === 'Escape') {
+        closeCommandPallet();
     }
 }
 
@@ -205,6 +237,10 @@ function handleInsertMode(e) {
 }
 
 function handleGlobalKeys(e) {
+    if (document.activeElement === commandInputEl) {
+        return;
+    }
+
     if (!pageViewer.classList.contains('hidden')) {
         // When page viewer is open, we handle the 'e' key to enter edit mode
         if (e.key === 'e' && pageEditor.style.display === 'none') {
@@ -276,6 +312,7 @@ async function init() {
 
     closePageBtn.addEventListener('click', closePage);
     savePageBtn.addEventListener('click', saveCurrentPage);
+    commandInputEl.addEventListener('keydown', handleCommandInput);
 
     window.addEventListener('keydown', handleGlobalKeys);
     gridContainer.addEventListener('mousemove', handleMouseMove);
