@@ -6,8 +6,6 @@ const cursorEl = document.getElementById('cursor');
 const pageViewer = document.getElementById('page-viewer');
 const pageContent = document.getElementById('page-content');
 const pageEditor = document.getElementById('page-editor');
-const closePageBtn = document.getElementById('close-page');
-const savePageBtn = document.getElementById('save-page');
 const wordPreviewEl = document.getElementById('word-preview');
 const commandPalletEl = document.getElementById('command-pallet');
 const commandInputEl = document.getElementById('command-input');
@@ -82,6 +80,10 @@ function renderGrid() {
 }
 
 function updateCursor() {
+    cursorEl.style.display = 'block';
+    if (state.pageMode) {
+      cursorEl.style.display = 'none';
+    }
     const { width: charWidth, height: charHeight } = state.charSize;
     cursorEl.style.left = `${(state.cursor.x - state.camera.x) * charWidth}px`;
     cursorEl.style.top = `${(state.cursor.y - state.camera.y) * charHeight}px`;
@@ -131,7 +133,7 @@ async function openPage(pageName) {
     pageViewer.classList.remove('hidden');
     pageContent.style.display = 'block';
     pageEditor.style.display = 'none';
-    closePageBtn.focus(); // Focus on a button to avoid grid keybindings immediately
+    pageViewer.focus();
 }
 
 function closePage() {
@@ -145,17 +147,14 @@ async function saveCurrentPage() {
     if (state.currentPage) {
         await api.savePage(state.currentPage, pageEditor.value);
         pageContent.innerHTML = marked.parse(pageEditor.value);
-        pageContent.style.display = 'block';
-        pageEditor.style.display = 'none';
         if (!state.existingPages.has(state.currentPage)) {
             state.existingPages.add(state.currentPage);
             renderGrid(); // Re-render grid to highlight new link
         }
-        state.pageMode = 'normal'; // After saving, return to page normal mode
     }
 }
 
-function handleNormalMode(e) {
+function handleGridNormalMode(e) {
     switch (e.key) {
         case 'h':
         case 'ArrowLeft':
@@ -178,69 +177,18 @@ function handleNormalMode(e) {
             cursorEl.style.opacity = '0.8';
             break;
         case 'Enter':
-            const wordData = getWordAtCursor();
-            if (wordData) {
-                openPage(wordData.word);
+            const word = getWordAtCursor();
+            if (word) {
+                openPage(word);
             }
             break;
         case ':':
-            openCommandPallet(); // Use the existing command pallet
+            openCommandPallet();
             break;
     }
 }
 
-function openCommandPallet() {
-    commandPalletEl.classList.remove('hidden');
-    commandInputEl.focus();
-}
-
-function closeCommandPallet() {
-    commandInputEl.value = '';
-    commandPalletEl.classList.add('hidden');
-    gridContainer.focus();
-}
-
-async function handleCommandInput(e) {
-    if (e.key === 'Enter') {
-        const command = commandInputEl.value.trim();
-        switch (command) {
-            case 'w':
-                if (state.pageMode !== null) { // If page viewer is open
-                    await saveCurrentPage();
-                } else {
-                    await api.saveGrid(state.grid);
-                }
-                break;
-            case 'q':
-                if (state.pageMode !== null) { // If page viewer is open
-                    closePage();
-                } else { // Grid is active
-                    // In a browser context, "quit" means closing the tab.
-                    // alert("Quitting is not fully implemented for the main grid in browser context. Closing tab.");
-                    window.close(); // Attempt to close the window
-                }
-                break;
-            case 'wq':
-            case 'x':
-                if (state.pageMode !== null) { // If page viewer is open
-                    await saveCurrentPage();
-                    closePage();
-                } else { // Grid is active
-                    await api.saveGrid(state.grid);
-                    window.close();
-                }
-                break;
-            default:
-                // Potentially display an error message
-                break;
-        }
-        closeCommandPallet();
-    } else if (e.key === 'Escape') {
-        closeCommandPallet();
-    }
-}
-
-function handleInsertMode(e) {
+function handleGridInsertMode(e) {
     e.preventDefault();
     if (e.key === 'Escape') {
         state.mode = 'normal';
@@ -261,22 +209,13 @@ function handleInsertMode(e) {
 }
 
 function handlePageNormalMode(e) {
+    e.preventDefault();
     switch (e.key) {
-        case 'h':
-        case 'ArrowLeft':
-            pageContent.scrollLeft -= 20;
-            break;
-        case 'l':
-        case 'ArrowRight':
-            pageContent.scrollLeft += 20;
-            break;
         case 'k':
-        case 'ArrowUp':
-            pageContent.scrollTop -= 20;
+            pageContent.scrollTop -= 30;
             break;
         case 'j':
-        case 'ArrowDown':
-            pageContent.scrollTop += 20;
+            pageContent.scrollTop += 30;
             break;
         case 'i':
             state.pageMode = 'insert';
@@ -285,56 +224,101 @@ function handlePageNormalMode(e) {
             pageEditor.focus();
             break;
         case ':':
-            openCommandPallet(); // Use the existing command pallet
+            openCommandPallet();
             break;
     }
 }
 
 function handlePageInsertMode(e) {
-    // If the active element is the pageEditor, let the browser handle the typing
-    if (document.activeElement === pageEditor) {
-        if (e.key === 'Escape') {
-            state.pageMode = 'normal';
-            pageEditor.style.display = 'none';
-            pageContent.style.display = 'block';
-            closePageBtn.focus(); // Move focus away from editor
-            e.preventDefault(); // Prevent Escape from doing other things
+    if (e.key === 'Escape') {
+        e.preventDefault();
+        state.pageMode = 'normal';
+        pageContent.innerHTML = marked.parse(pageEditor.value);
+        pageEditor.style.display = 'none';
+        pageContent.style.display = 'block';
+        pageViewer.focus();
+    }
+}
+
+function openCommandPallet() {
+    commandPalletEl.classList.remove('hidden');
+    commandInputEl.focus();
+}
+
+function closeCommandPallet() {
+    commandInputEl.value = '';
+    commandPalletEl.classList.add('hidden');
+    if (state.pageMode) {
+        pageViewer.focus();
+    } else {
+        gridContainer.focus();
+    }
+}
+
+async function handleCommandInput(e) {
+    if (e.key === 'Escape') {
+        e.preventDefault();
+        closeCommandPallet();
+    }
+    if (e.key === 'Enter') {
+        const command = commandInputEl.value.trim();
+        closeCommandPallet(); // Close pallet first
+
+        switch (command) {
+            case 'w':
+                if (state.currentPage) {
+                    await saveCurrentPage();
+                } else {
+                    await api.saveGrid(state.grid);
+                }
+                break;
+            case 'q':
+                if (state.currentPage) {
+                    closePage();
+                }
+                break;
+            case 'wq':
+            case 'x':
+                if (state.currentPage) {
+                    await saveCurrentPage();
+                    closePage();
+                } else {
+                    await api.saveGrid(state.grid);
+                }
+                break;
         }
+    }
+}
+
+function handleGridKeys(e) {
+    if (state.mode === 'normal') {
+        handleGridNormalMode(e);
+    } else if (state.mode === 'insert') {
+        handleGridInsertMode(e);
+    }
+    recenterCamera();
+    render();
+}
+
+function handlePageKeys(e) {
+    if (state.pageMode === 'normal') {
+        handlePageNormalMode(e);
+    } else if (state.pageMode === 'insert') {
+        handlePageInsertMode(e);
     }
 }
 
 function handleGlobalKeys(e) {
     if (document.activeElement === commandInputEl) {
-        return;
+        return; // Let command pallet handle its own keys
     }
 
     if (!pageViewer.classList.contains('hidden')) {
-        // If page viewer is open, handle page-specific keys
-        if (state.pageMode === 'normal') {
-            handlePageNormalMode(e);
-        } else if (state.pageMode === 'insert') {
-            handlePageInsertMode(e);
-        }
-        // If 'e' is pressed in page normal mode, we explicitly handle it to enter insert mode
-        if (state.pageMode === 'normal' && e.key === 'e') {
-            state.pageMode = 'insert';
-            pageContent.style.display = 'none';
-            pageEditor.style.display = 'block';
-            pageEditor.focus();
-            e.preventDefault();
-        }
-        return;
+        handlePageKeys(e);
+        return; // Stop further processing
     }
 
-    // If page viewer is not open, handle grid controls
-    if (state.mode === 'normal') {
-        handleNormalMode(e);
-    } else if (state.mode === 'insert') {
-        handleInsertMode(e);
-    }
-
-    recenterCamera();
-    render();
+    handleGridKeys(e);
 }
 
 let mouseMoveTimeout;
@@ -355,7 +339,6 @@ function handleMouseMove(e) {
             wordPreviewEl.innerHTML = marked.parse(content);
             wordPreviewEl.classList.remove('hidden');
 
-            // Position preview
             const x = e.clientX + 15;
             const y = e.clientY + 15;
             wordPreviewEl.style.left = `${x}px`;
@@ -364,7 +347,7 @@ function handleMouseMove(e) {
             state.hoveredWord = null;
             wordPreviewEl.classList.add('hidden');
         }
-    }, 50); // Small delay to avoid spamming
+    }, 50);
 }
 
 function handleMouseLeave() {
@@ -383,12 +366,10 @@ async function init() {
     const pages = await api.getPages();
     state.existingPages = new Set(pages);
 
-    closePageBtn.addEventListener('click', closePage);
-    savePageBtn.addEventListener('click', saveCurrentPage);
     commandInputEl.addEventListener('keydown', handleCommandInput);
 
-    // Make grid container focusable to receive keyboard events
-    gridContainer.tabIndex = 0;
+    gridContainer.tabIndex = -1;
+    pageViewer.tabIndex = -1;
 
     window.addEventListener('keydown', handleGlobalKeys);
     gridContainer.addEventListener('mousemove', handleMouseMove);
@@ -401,6 +382,7 @@ async function init() {
 
     recenterCamera();
     render();
+    gridContainer.focus();
 }
 
 init();
