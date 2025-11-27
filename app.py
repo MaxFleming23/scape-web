@@ -52,5 +52,12 @@ def save_page(page_name):
         f.write(data['content'])
     return jsonify({"status": "success"})
 
+@app.route('/api/pages', methods=['GET'])
+def get_pages():
+    if not os.path.exists(PAGES_DIR):
+        return jsonify([])
+    pages = [f.replace('.md', '') for f in os.listdir(PAGES_DIR) if f.endswith('.md')]
+    return jsonify(pages)
+
 if __name__ == '__main__':
     app.run(debug=True, port=5001)

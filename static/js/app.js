@@ -16,6 +16,8 @@ const state = {
     mode: 'normal', // normal, insert
     charSize: { width: 0, height: 0 },
     currentPage: null,
+    existingPages: new Set(),
+    hoveredWord: null,
 };
 
 function getCharSize() {
@@ -33,17 +35,45 @@ function getCharSize() {
 function renderGrid() {
     gridEl.innerHTML = '';
     const { width: charWidth, height: charHeight } = state.charSize;
+    const visited = new Set();
 
     for (const key in state.grid) {
+        if (visited.has(key)) continue;
+
         const [y, x] = key.split(',').map(Number);
         const char = state.grid[key];
 
-        const el = document.createElement('span');
-        el.className = 'grid-char';
-        el.textContent = char;
-        el.style.left = `${(x - state.camera.x) * charWidth}px`;
-        el.style.top = `${(y - state.camera.y) * charHeight}px`;
-        gridEl.appendChild(el);
+        if (char === ' ' || !char) {
+            const el = document.createElement('span');
+            el.className = 'grid-char';
+            el.textContent = char;
+            el.style.left = `${(x - state.camera.x) * charWidth}px`;
+            el.style.top = `${(y - state.camera.y) * charHeight}px`;
+            gridEl.appendChild(el);
+            continue;
+        }
+
+        const wordData = getWordAtCoords(x, y);
+
+        if (wordData) {
+            const { word, startX } = wordData;
+            const isLink = state.existingPages.has(word);
+            for (let i = 0; i < word.length; i++) {
+                const currentX = startX + i;
+                const currentKey = `${y},${currentX}`;
+                visited.add(currentKey);
+
+                const el = document.createElement('span');
+                el.className = 'grid-char';
+                if (isLink) {
+                    el.classList.add('is-link');
+                }
+                el.textContent = state.grid[currentKey];
+                el.style.left = `${(currentX - state.camera.x) * charWidth}px`;
+                el.style.top = `${(y - state.camera.y) * charHeight}px`;
+                gridEl.appendChild(el);
+            }
+        }
     }
 }
 
@@ -62,25 +92,30 @@ function recenterCamera() {
     state.camera.y = state.cursor.y - Math.floor(height / charHeight / 2);
 }
 
-function getWordAtCursor() {
-    const key = `${state.cursor.y},${state.cursor.x}`;
+function getWordAtCoords(x, y) {
+    const key = `${y},${x}`;
     if (!state.grid[key] || state.grid[key] === ' ') return null;
 
-    let startX = state.cursor.x;
-    while (state.grid[`${state.cursor.y},${startX - 1}`] && state.grid[`${state.cursor.y},${startX - 1}`] !== ' ') {
+    let startX = x;
+    while (state.grid[`${y},${startX - 1}`] && state.grid[`${y},${startX - 1}`] !== ' ') {
         startX--;
     }
 
-    let endX = state.cursor.x;
-    while (state.grid[`${state.cursor.y},${endX + 1}`] && state.grid[`${state.cursor.y},${endX + 1}`] !== ' ') {
+    let endX = x;
+    while (state.grid[`${y},${endX + 1}`] && state.grid[`${y},${endX + 1}`] !== ' ') {
         endX++;
     }
 
     let word = '';
     for (let i = startX; i <= endX; i++) {
-        word += state.grid[`${state.cursor.y},${i}`];
+        word += state.grid[`${y},${i}`];
     }
-    return word;
+    return { word, startX, endX, y };
+}
+
+function getWordAtCursor() {
+    const wordData = getWordAtCoords(state.cursor.x, state.cursor.y);
+    return wordData ? wordData.word : null;
 }
 
 async function openPage(pageName) {
@@ -104,6 +139,10 @@ async function saveCurrentPage() {
         pageContent.innerHTML = marked.parse(pageEditor.value);
         pageContent.style.display = 'block';
         pageEditor.style.display = 'none';
+        if (!state.existingPages.has(state.currentPage)) {
+            state.existingPages.add(state.currentPage);
+            renderGrid();
+        }
     }
 }
 
@@ -150,6 +189,7 @@ function handleInsertMode(e) {
     if (e.key === 'Escape') {
         state.mode = 'normal';
         cursorEl.style.opacity = '0.5';
+        renderGrid(); // Rerender to show links
         return;
     }
 
@@ -184,6 +224,45 @@ function handleGlobalKeys(e) {
         handleInsertMode(e);
     }
 
+    recenterCamera();
+    render();
+}
+
+let mouseMoveTimeout;
+function handleMouseMove(e) {
+    clearTimeout(mouseMoveTimeout);
+    mouseMoveTimeout = setTimeout(async () => {
+        const { width: charWidth, height: charHeight } = state.charSize;
+        const gridX = Math.round(e.offsetX / charWidth) + state.camera.x;
+        const gridY = Math.round(e.offsetY / charHeight) + state.camera.y;
+
+        const wordData = getWordAtCoords(gridX, gridY);
+
+        if (wordData && state.existingPages.has(wordData.word)) {
+            if (state.hoveredWord === wordData.word) return; // Still on the same word
+            state.hoveredWord = wordData.word;
+
+            const { content } = await api.getPage(wordData.word);
+            wordPreviewEl.innerHTML = marked.parse(content);
+            wordPreviewEl.classList.remove('hidden');
+
+            // Position preview
+            const x = e.clientX + 15;
+            const y = e.clientY + 15;
+            wordPreviewEl.style.left = `${x}px`;
+            wordPreviewEl.style.top = `${y}px`;
+        } else {
+            state.hoveredWord = null;
+            wordPreviewEl.classList.add('hidden');
+        }
+    }, 50); // Small delay to avoid spamming
+}
+
+function handleMouseLeave() {
+    state.hoveredWord = null;
+    wordPreviewEl.classList.add('hidden');
+}
+
 function render() {
     renderGrid();
     updateCursor();
@@ -192,11 +271,15 @@ function render() {
 async function init() {
     state.charSize = getCharSize();
     state.grid = await api.getGrid();
-    
+    const pages = await api.getPages();
+    state.existingPages = new Set(pages);
+
     closePageBtn.addEventListener('click', closePage);
     savePageBtn.addEventListener('click', saveCurrentPage);
 
     window.addEventListener('keydown', handleGlobalKeys);
+    gridContainer.addEventListener('mousemove', handleMouseMove);
+    gridContainer.addEventListener('mouseleave', handleMouseLeave);
     window.addEventListener('resize', () => {
         state.charSize = getCharSize();
         recenterCamera();

@@ -27,3 +27,8 @@ export async function savePage(pageName, content) {
         body: JSON.stringify({ content }),
     });
 }
+
+export async function getPages() {
+    const response = await fetch('/api/pages');
+    return await response.json();
+}

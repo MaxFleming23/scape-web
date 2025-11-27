@@ -33,6 +33,12 @@ body {
     position: absolute;
 }
 
+.is-link {
+    color: #8ab4f8;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
 #page-viewer {
     position: fixed;
     top: 50%;
@@ -85,4 +91,17 @@ body {
 
 .hidden {
     display: none !important;
+}
+
+#word-preview {
+    position: absolute;
+    background-color: #2a2a2a;
+    border: 1px solid #666;
+    padding: 0.5em 1em;
+    max-width: 400px;
+    max-height: 300px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    z-index: 200;
+    pointer-events: none; /* So it doesn't interfere with mouse events on the grid */
 }
