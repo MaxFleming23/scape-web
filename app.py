@@ -12,10 +12,6 @@ GRID_FILE = os.path.join(DATA_DIR, 'main.scape')
 def index():
     return app.send_static_file('index.html')
 
-@app.route('/<path:path>')
-def static_proxy(path):
-    return app.send_static_file(path)
-
 @app.route('/api/grid', methods=['GET'])
 def get_grid():
     if not os.path.exists(GRID_FILE) or os.path.getsize(GRID_FILE) == 0:
@@ -58,6 +54,13 @@ def get_pages():
         return jsonify([])
     pages = [f.replace('.md', '') for f in os.listdir(PAGES_DIR) if f.endswith('.md')]
     return jsonify(pages)
+
+@app.route('/<page_name>')
+def show_page(page_name):
+    # This route serves the main index.html for any top-level path.
+    # The frontend JavaScript will then handle loading the correct page
+    # based on the URL path.
+    return app.send_static_file('index.html')
 
 if __name__ == '__main__':
     app.run(debug=True, port=5001)

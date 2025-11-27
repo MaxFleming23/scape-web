@@ -2,7 +2,9 @@
 
 A web-based version of the infinite, spatial text editor, scape.
 
-## Setup
+Pages are accessible via clean URLs (e.g., `/my-page`).
+
+## Local Development
 
 1.  **Create and activate a Python virtual environment:**
     ```bash
@@ -14,7 +16,7 @@ A web-based version of the infinite, spatial text editor, scape.
     pip install -r requirements.txt
     ```
 
-3.  **Run the Flask server:**
+3.  **Run the Flask development server:**
     ```bash
     python app.py
     ```
@@ -22,54 +24,42 @@ A web-based version of the infinite, spatial text editor, scape.
 4.  **Open in your browser:**
     Navigate to `http://127.0.0.1:5001`
 
+## Deployment
+
+This application is set up to be run by a production WSGI server like Gunicorn.
+
+1.  **Install Gunicorn:**
+    ```bash
+    pip install gunicorn
+    ```
+2.  **Run the application with Gunicorn:**
+    ```bash
+    gunicorn --workers 4 --bind 0.0.0.0:8000 app:app
+    ```
+    This will start the server on port 8000. You would typically run this behind a reverse proxy like Nginx or Caddy.
+
 ## How to Use
 
-### Grid Navigation (Normal Mode)
+### Grid View
 
 *   **Movement:** Use `h,j,k,l` or Arrow Keys to move the cursor.
-*   **Insert Mode:** Press `i` to enter insert mode.
-*   **Open Page:** Place the cursor over a linked word and press `Enter`.
-*   **Command Pallet:** Press `:` to open the command pallet for global commands.
+*   **Insert Mode:** Press `i` to enter insert mode for editing the grid. Press `Escape` to exit.
+*   **Open Page:** Place the cursor over a linked word and press `Enter`. This will navigate to `/<word>`.
+*   **Command Pallet:** Press `:` to open the command pallet.
+    *   `w`: Save the grid.
+    *   `wq` or `x`: Save the grid and attempt to close the browser tab.
+    *   `q`: Attempt to close the browser tab.
 
-### Grid Editing (Insert Mode)
+### Page View
 
-*   **Typing:** Type characters onto the grid.
-*   **Exit Insert Mode:** Press `Escape` to return to normal mode.
-
-### Page Viewer (Normal Mode)
-
-*   **Open:** Accessed by pressing `Enter` on a linked word on the grid.
-*   **Scroll:** Use `h,j,k,l` or Arrow Keys to scroll the page content.
-*   **Edit Mode:** Press `i` to enter page edit mode.
-*   **Command Pallet:** Press `:` to open the command pallet for page-specific commands.
-*   **Close Page:** From the command pallet, type `q` to quit (discards unsaved changes) or `wq`/`x` to save and quit.
-
-### Page Editing (Insert Mode)
-
-*   **Typing:** Type Markdown content into the text area.
-*   **Exit Insert Mode:** Press `Escape` to return to page normal mode.
-
-### Command Pallet (Global and Page)
-
-*   **Open:** Press `:` in either grid normal mode or page normal mode.
-*   **Commands:**
-    *   `w`: Save (grid data if in grid, or current page if in page viewer).
-    *   `q`: Quit (closes page if in page viewer, attempts to close browser tab if in grid).
-    *   `wq` / `x`: Save and Quit (saves grid/page and then quits).
-*   **Close Pallet:** Press `Escape`.
+*   **Open:** Accessed by pressing `Enter` on a linked word or navigating directly to `/<page-name>`.
+*   **Editing:** The page is immediately editable.
+*   **Save and Quit:** Press `Escape` to save the page content and return to the main grid view (`/`).
 
 ## Project Structure
 
-*   `app.py`: The Flask backend server.
+*   `app.py`: The Flask backend server, which serves the frontend and the API.
 *   `static/`: Contains all frontend files (HTML, CSS, JS).
-    *   `static/css/style.css`: Application styling, including themes and layout.
-    *   `static/index.html`: Main HTML file, including canvas for background and command pallet.
-    *   `static/js/api.js`: Functions for interacting with the backend API.
-    *   `static/js/app.js`: Core frontend logic, including grid and page interaction.
-    *   `static/js/background.js`: Script for the animated starfield background.
 *   `data/`: Stores the application's data.
-    *   `data/main.scape`: A JSON file containing the grid data.
-    *   `data/pages/`: A directory for all the Markdown files for individual pages.
 *   `venv/`: Python virtual environment.
-*   `.gitignore`: Specifies intentionally untracked files to ignore.
 *   `requirements.txt`: Lists Python dependencies.

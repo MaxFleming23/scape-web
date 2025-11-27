@@ -123,7 +123,10 @@ function getWordAtCursor() {
     return wordData ? wordData.word : null;
 }
 
-async function openPage(pageName) {
+async function openPage(pageName, pushState = true) {
+    if (pushState) {
+        history.pushState({ page: pageName }, '', `/${pageName}`);
+    }
     state.currentPage = pageName;
     const { content } = await api.getPage(pageName);
     pageEditor.value = content;
@@ -134,10 +137,14 @@ async function openPage(pageName) {
     pageEditor.focus();
 }
 
-function closePage() {
+function closePage(pushState = true) {
+    if (pushState) {
+        history.pushState({ page: null }, '', '/');
+    }
     pageViewer.classList.add('hidden');
     state.currentPage = null;
     gridContainer.focus();
+    render(); // Re-render to show cursor
 }
 
 async function saveCurrentPage() {
@@ -189,7 +196,7 @@ function handleGridInsertMode(e) {
     if (e.key === 'Escape') {
         state.mode = 'normal';
         cursorEl.style.opacity = '0.5';
-        renderGrid(); // Rerender to show links
+        renderGrid();
         return;
     }
 
@@ -318,10 +325,8 @@ async function init() {
     state.existingPages = new Set(pages);
 
     commandInputEl.addEventListener('keydown', handleCommandInput);
-
     gridContainer.tabIndex = -1;
     pageViewer.tabIndex = -1;
-
     window.addEventListener('keydown', handleGlobalKeys);
     gridContainer.addEventListener('mousemove', handleMouseMove);
     gridContainer.addEventListener('mouseleave', handleMouseLeave);
@@ -331,9 +336,23 @@ async function init() {
         render();
     });
 
-    recenterCamera();
-    render();
-    gridContainer.focus();
+    window.addEventListener('popstate', (event) => {
+        if (event.state && event.state.page) {
+            openPage(event.state.page, false);
+        } else {
+            closePage(false);
+        }
+    });
+
+    const path = window.location.pathname;
+    if (path && path !== '/') {
+        const pageName = path.substring(1);
+        openPage(pageName, false);
+    } else {
+        recenterCamera();
+        render();
+        gridContainer.focus();
+    }
 }
 
 init();
