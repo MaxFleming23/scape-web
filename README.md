@@ -55,11 +55,3 @@ This application is set up to be run by a production WSGI server like Gunicorn.
 *   **Open:** Accessed by pressing `Enter` on a linked word or navigating directly to `/<page-name>`.
 *   **Editing:** The page is immediately editable.
 *   **Save and Quit:** Press `Escape` to save the page content and return to the main grid view (`/`).
-
-## Project Structure
-
-*   `app.py`: The Flask backend server, which serves the frontend and the API.
-*   `static/`: Contains all frontend files (HTML, CSS, JS).
-*   `data/`: Stores the application's data.
-*   `venv/`: Python virtual environment.
-*   `requirements.txt`: Lists Python dependencies.
