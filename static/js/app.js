@@ -1,0 +1,210 @@
+import * as api from './api.js';
+
+const gridContainer = document.getElementById('scape-grid-container');
+const gridEl = document.getElementById('scape-grid');
+const cursorEl = document.getElementById('cursor');
+const pageViewer = document.getElementById('page-viewer');
+const pageContent = document.getElementById('page-content');
+const pageEditor = document.getElementById('page-editor');
+const closePageBtn = document.getElementById('close-page');
+const savePageBtn = document.getElementById('save-page');
+
+const state = {
+    grid: {},
+    cursor: { x: 0, y: 0 },
+    camera: { x: 0, y: 0 },
+    mode: 'normal', // normal, insert
+    charSize: { width: 0, height: 0 },
+    currentPage: null,
+};
+
+function getCharSize() {
+    const temp = document.createElement('span');
+    temp.innerHTML = 'M';
+    temp.style.fontFamily = 'monospace';
+    temp.style.position = 'absolute';
+    document.body.appendChild(temp);
+    const width = temp.offsetWidth;
+    const height = temp.offsetHeight;
+    document.body.removeChild(temp);
+    return { width, height };
+}
+
+function renderGrid() {
+    gridEl.innerHTML = '';
+    const { width: charWidth, height: charHeight } = state.charSize;
+
+    for (const key in state.grid) {
+        const [y, x] = key.split(',').map(Number);
+        const char = state.grid[key];
+
+        const el = document.createElement('span');
+        el.className = 'grid-char';
+        el.textContent = char;
+        el.style.left = `${(x - state.camera.x) * charWidth}px`;
+        el.style.top = `${(y - state.camera.y) * charHeight}px`;
+        gridEl.appendChild(el);
+    }
+}
+
+function updateCursor() {
+    const { width: charWidth, height: charHeight } = state.charSize;
+    cursorEl.style.left = `${(state.cursor.x - state.camera.x) * charWidth}px`;
+    cursorEl.style.top = `${(state.cursor.y - state.camera.y) * charHeight}px`;
+    cursorEl.style.width = `${charWidth}px`;
+    cursorEl.style.height = `${charHeight}px`;
+}
+
+function recenterCamera() {
+    const { width, height } = gridContainer.getBoundingClientRect();
+    const { width: charWidth, height: charHeight } = state.charSize;
+    state.camera.x = state.cursor.x - Math.floor(width / charWidth / 2);
+    state.camera.y = state.cursor.y - Math.floor(height / charHeight / 2);
+}
+
+function getWordAtCursor() {
+    const key = `${state.cursor.y},${state.cursor.x}`;
+    if (!state.grid[key] || state.grid[key] === ' ') return null;
+
+    let startX = state.cursor.x;
+    while (state.grid[`${state.cursor.y},${startX - 1}`] && state.grid[`${state.cursor.y},${startX - 1}`] !== ' ') {
+        startX--;
+    }
+
+    let endX = state.cursor.x;
+    while (state.grid[`${state.cursor.y},${endX + 1}`] && state.grid[`${state.cursor.y},${endX + 1}`] !== ' ') {
+        endX++;
+    }
+
+    let word = '';
+    for (let i = startX; i <= endX; i++) {
+        word += state.grid[`${state.cursor.y},${i}`];
+    }
+    return word;
+}
+
+async function openPage(pageName) {
+    state.currentPage = pageName;
+    const { content } = await api.getPage(pageName);
+    pageContent.innerHTML = marked.parse(content);
+    pageEditor.value = content;
+    pageViewer.classList.remove('hidden');
+    pageContent.style.display = 'block';
+    pageEditor.style.display = 'none';
+}
+
+function closePage() {
+    pageViewer.classList.add('hidden');
+    state.currentPage = null;
+}
+
+async function saveCurrentPage() {
+    if (state.currentPage) {
+        await api.savePage(state.currentPage, pageEditor.value);
+        pageContent.innerHTML = marked.parse(pageEditor.value);
+        pageContent.style.display = 'block';
+        pageEditor.style.display = 'none';
+    }
+}
+
+function handleNormalMode(e) {
+    switch (e.key) {
+        case 'h':
+        case 'ArrowLeft':
+            state.cursor.x--;
+            break;
+        case 'j':
+        case 'ArrowDown':
+            state.cursor.y++;
+            break;
+        case 'k':
+        case 'ArrowUp':
+            state.cursor.y--;
+            break;
+        case 'l':
+        case 'ArrowRight':
+            state.cursor.x++;
+            break;
+        case 'i':
+            state.mode = 'insert';
+            cursorEl.style.opacity = '0.8';
+            break;
+        case 'Enter':
+            const word = getWordAtCursor();
+            if (word) {
+                openPage(word);
+            }
+            break;
+        case ':':
+            // Command mode not implemented yet
+            const cmd = prompt('Enter command (w: save, q: quit)');
+            if (cmd === 'w') {
+                api.saveGrid(state.grid);
+            }
+            break;
+    }
+}
+
+function handleInsertMode(e) {
+    e.preventDefault();
+    if (e.key === 'Escape') {
+        state.mode = 'normal';
+        cursorEl.style.opacity = '0.5';
+        return;
+    }
+
+    const key = `${state.cursor.y},${state.cursor.x}`;
+    if (e.key.length === 1) {
+        state.grid[key] = e.key;
+        state.cursor.x++;
+    } else if (e.key === 'Backspace') {
+        state.cursor.x--;
+        const deleteKey = `${state.cursor.y},${state.cursor.x}`;
+        delete state.grid[deleteKey];
+    }
+}
+
+function handleGlobalKeys(e) {
+    if (!pageViewer.classList.contains('hidden')) {
+        if (e.key === 'e' && pageEditor.style.display === 'none') {
+            pageEditor.style.display = 'block';
+            pageContent.style.display = 'none';
+            pageEditor.focus();
+        }
+        return;
+    }
+
+    if (state.mode === 'normal') {
+        handleNormalMode(e);
+    } else if (state.mode === 'insert') {
+        handleInsertMode(e);
+    }
+
+    recenterCamera();
+    render();
+}
+
+function render() {
+    renderGrid();
+    updateCursor();
+}
+
+async function init() {
+    state.charSize = getCharSize();
+    state.grid = await api.getGrid();
+    
+    closePageBtn.addEventListener('click', closePage);
+    savePageBtn.addEventListener('click', saveCurrentPage);
+
+    window.addEventListener('keydown', handleGlobalKeys);
+    window.addEventListener('resize', () => {
+        state.charSize = getCharSize();
+        recenterCamera();
+        render();
+    });
+
+    recenterCamera();
+    render();
+}
+
+init();

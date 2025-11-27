@@ -1,0 +1,88 @@
+body {
+    background-color: #1a1a1a;
+    color: #f0f0f0;
+    font-family: 'monospace', monospace;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+#scape-grid-container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+}
+
+#scape-grid {
+    position: absolute;
+    top: 0;
+    left: 0;
+    white-space: pre;
+}
+
+#cursor {
+    position: absolute;
+    width: 1ch;
+    height: 1.2em;
+    background-color: #f0f0f0;
+    opacity: 0.5;
+    z-index: 1;
+}
+
+.grid-char {
+    position: absolute;
+}
+
+#page-viewer {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 80%;
+    max-width: 800px;
+    height: 80%;
+    background-color: #2a2a2a;
+    border: 1px solid #444;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+}
+
+#page-content {
+    padding: 1em;
+    overflow-y: auto;
+    flex-grow: 1;
+}
+
+#page-editor {
+    width: 100%;
+    height: 100%;
+    background-color: #1a1a1a;
+    color: #f0f0f0;
+    border: none;
+    font-family: 'monospace', monospace;
+    padding: 1em;
+    display: none; /* Hidden by default */
+}
+
+#close-page, #save-page {
+    position: absolute;
+    bottom: 10px;
+    padding: 5px 10px;
+    background-color: #444;
+    border: 1px solid #666;
+    color: #f0f0f0;
+    cursor: pointer;
+}
+
+#close-page {
+    right: 70px;
+}
+
+#save-page {
+    right: 10px;
+}
+
+.hidden {
+    display: none !important;
+}
